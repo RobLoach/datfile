@@ -99,4 +99,66 @@ describe('robloach-datfile', () => {
 			})
 		})
 	})
+	describe('entry whitespace', () => {
+		it('should accept spaces and tabs after name and keep DOSCenter Name: support', async () => {
+			const database = await datfile.parse([
+				'  name  "A  B"',
+				'\tname\t"Two"',
+				'\tName:Three',
+				'  Name: "Four"',
+			].join('\n'))
+
+			assert.deepStrictEqual(database.map(game => game.name), ['A  B', 'Two', 'Three', 'Four'])
+		})
+
+		it('should only start a new game with a name field at the start of the line', async () => {
+			const database = await datfile.parse([
+				'game (',
+				'  name "Example"',
+				'  description "A  name in a description"',
+				'  rom  (  name  "one.bin" size  1 )',
+				'  file\t( name "two  name here.bin" size 2 )',
+				')',
+			].join('\n'))
+
+			assert.deepStrictEqual(database, [{
+				name: 'Example',
+				description: 'A  name in a description',
+				entries: [
+					{name: 'one.bin', size: '1'},
+					{name: 'two  name here.bin', size: '2'},
+				],
+			}])
+		})
+
+		it('should not read fields from inside a quoted filename', async () => {
+			const database = await datfile.parse([
+				'game (',
+				'  name "Example"',
+				'  rom ( name "Demo size 512 crc ABCD.bin" size 12 crc 01234567 )',
+				')',
+			].join('\n'))
+
+			assert.deepStrictEqual(database[0].entries, [
+				{name: 'Demo size 512 crc ABCD.bin', size: '12', crc: '01234567'},
+			])
+		})
+
+		it('should preserve quoted whitespace in multiline entries with mixed separators', async () => {
+			const database = await datfile.parse([
+				'game (',
+				'\tname "Example"',
+				'\trom (',
+				'\t\tname\t"A  B.bin"',
+				'\t\tsize    12',
+				'\t\tserial "AA  01"',
+				'\t)',
+				')',
+			].join('\r\n'))
+
+			assert.deepStrictEqual(database[0].entries, [
+				{name: 'A  B.bin', size: '12', serial: 'AA  01'},
+			])
+		})
+	})
 })
