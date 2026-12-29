@@ -160,5 +160,63 @@ describe('robloach-datfile', () => {
 				{name: 'A  B.bin', size: '12', serial: 'AA  01'},
 			])
 		})
+
+	})
+	describe('parser edge cases', () => {
+		it('should not shift fields after an unknown field whose value is a field name', async () => {
+			const database = await datfile.parse('game (\n\tname "G"\n\trom ( name x.bin merge name size 5 )\n)')
+			assert.deepStrictEqual(database[0].entries, [{name: 'x.bin', size: '5'}])
+		})
+
+		it('should keep a header value ending in a parenthesis', async () => {
+			const database = await datfile.parse('game (\n\tname "G"\n\tdescription Foo\t(USA)\n)')
+			assert.deepStrictEqual(database, [{name: 'G', description: 'Foo\t(USA)'}])
+		})
+
+		it('should keep non-decimal sizes', async () => {
+			const database = await datfile.parse('game (\n\tname "G"\n\trom ( name "a" size 0x10 crc 1 )\n)')
+			assert.deepStrictEqual(database[0].entries, [{name: 'a', size: '0x10', crc: '1'}])
+		})
+
+		it('should not start a game from a name inside a nested block', async () => {
+			const database = await datfile.parse([
+				'game (',
+				'\tname "G"',
+				'\tdisk (',
+				'\t\tname "d1"',
+				'\t\tsha1 abc',
+				'\t)',
+				')',
+			].join('\n'))
+			assert.deepStrictEqual(database, [{name: 'G', entries: [{name: 'd1', sha1: 'abc'}]}])
+		})
+
+		it('should parse tab-separated header fields', async () => {
+			const database = await datfile.parse('game (\n\tname "G"\n\tdescription\t"Tab desc"\n)')
+			assert.deepStrictEqual(database, [{name: 'G', description: 'Tab desc'}])
+		})
+
+		it('should not close a multi-line entry on an unquoted value ending in a parenthesis', async () => {
+			const database = await datfile.parse([
+				'game (',
+				'\tname "G"',
+				'\trom (',
+				'\t\tname Foo_(USA)',
+				'\t\tsize 1',
+				'\t)',
+				')',
+			].join('\n'))
+			assert.deepStrictEqual(database, [{name: 'G', entries: [{name: 'Foo_(USA)', size: '1'}]}])
+		})
+
+		it('should keep an entry left open at the end of the file', async () => {
+			const database = await datfile.parse('game (\n\tname "G"\n\trom (\n\t\tname "x.bin"\n\t\tsize 1')
+			assert.deepStrictEqual(database[0].entries, [{name: 'x.bin', size: '1'}])
+		})
+
+		it('should strip quotes from every entry value', async () => {
+			const database = await datfile.parse('game (\n\tname "G"\n\trom ( name x size 1 crc "ABCD1234" )\n)')
+			assert.deepStrictEqual(database[0].entries, [{name: 'x', size: '1', crc: 'ABCD1234'}])
+		})
 	})
 })
