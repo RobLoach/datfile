@@ -164,7 +164,7 @@ describe('robloach-datfile', () => {
 	})
 	describe('parser edge cases', () => {
 		it('should not shift fields after an unknown field whose value is a field name', async () => {
-			const database = await datfile.parse('game (\n\tname "G"\n\trom ( name x.bin merge name size 5 )\n)')
+			const database = await datfile.parse('game (\n\tname "G"\n\trom ( name x.bin merge y.bin size 5 )\n)')
 			assert.deepStrictEqual(database[0].entries, [{name: 'x.bin', size: '5'}])
 		})
 
@@ -217,6 +217,38 @@ describe('robloach-datfile', () => {
 		it('should strip quotes from every entry value', async () => {
 			const database = await datfile.parse('game (\n\tname "G"\n\trom ( name x size 1 crc "ABCD1234" )\n)')
 			assert.deepStrictEqual(database[0].entries, [{name: 'x', size: '1', crc: 'ABCD1234'}])
+		})
+		it('should close an entry on a parenthesis attached to the last value', async () => {
+			const database = await datfile.parse('game (\n\tname "A"\n\trom ( name a.bin size 1)\n\trom ( name c size 3 )\n)')
+			assert.deepStrictEqual(database[0].entries, [{name: 'a.bin', size: '1'}, {name: 'c', size: '3'}])
+		})
+
+		it('should open blocks written without a space before the parenthesis', async () => {
+			const database = await datfile.parse([
+				'game(',
+				'\tname "A"',
+				'\trom (name a size 1)',
+				'\trom(',
+				'\t\tname m',
+				'\t)',
+				')',
+			].join('\n'))
+			assert.deepStrictEqual(database, [{name: 'A', entries: [{name: 'a', size: '1'}, {name: 'm'}]}])
+		})
+
+		it('should keep later fields after an unquoted name with a space', async () => {
+			const database = await datfile.parse('game (\n\tname "A"\n\trom ( name Foo Bar.bin size 1 crc 12 )\n)')
+			assert.deepStrictEqual(database[0].entries, [{name: 'Foo', size: '1', crc: '12'}])
+		})
+
+		it('should not let an entries header replace the entries', async () => {
+			const database = await datfile.parse('game (\n\tname "A"\n\tentries foo\n\trom ( name a size 1 )\n)')
+			assert.deepStrictEqual(database, [{name: 'A', entries: [{name: 'a', size: '1'}]}])
+		})
+
+		it('should ignore header lines before the first name', async () => {
+			const database = await datfile.parse('\tdescription x\ngame (\n\tname "A"\n)')
+			assert.deepStrictEqual(database, [{name: 'A'}])
 		})
 	})
 })
